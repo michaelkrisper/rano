@@ -1,0 +1,19 @@
+[package]
+name = "rano"
+version = "0.1.0"
+edition = "2021"
+description = "Small console editor with the usual keys, the Rust twin of cano"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/michaelkrisper/rano"
+keywords = ["editor", "terminal", "tui", "console"]
+categories = ["command-line-utilities", "text-editors"]
+
+[dependencies]
+libc = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true

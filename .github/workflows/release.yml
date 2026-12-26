@@ -1,0 +1,75 @@
+name: Release
+
+# Bundles everything merged since the last release: tags main with the next
+# minor or major version and publishes a GitHub release listing the merged
+# pull requests and closed tickets. Patch versions are tagged automatically by
+# CI on every merge and get no release of their own.
+# The static binaries are built from the new tag, tested and attached to
+# the release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version part to increase
+        type: choice
+        options: [minor, major]
+        default: minor
+
+permissions:
+  actions: write
+  contents: write
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: release
+        run: python3 .github/scripts/release.py release "$BUMP"
+        env:
+          BUMP: ${{ inputs.bump }}
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          # Workflows to start on main afterwards, e.g. a deploy that stamps the
+          # version into the app. Empty: none.
+          DISPATCH: ""
+
+  binaries:
+    name: Binary (${{ matrix.arch }})
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            os: ubuntu-latest
+          - arch: aarch64
+            os: ubuntu-26.04-arm
+    runs-on: ${{ matrix.os }}
+    env:
+      ASSET: rano-${{ matrix.arch }}-linux
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.version }}
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.arch }}-unknown-linux-musl && rustup default stable
+      - run: cargo install --locked --path . --root out --no-track --target ${{ matrix.arch }}-unknown-linux-musl
+      - run: python3 tests/e2e.py out/bin/rano
+      - run: test "$(out/bin/rano --version)" = "rano ${{ needs.release.outputs.version }}"
+      - run: cp out/bin/rano "$ASSET" && sha256sum "$ASSET" > "$ASSET.sha256"
+      - run: gh release upload "$VERSION" "$ASSET" "$ASSET.sha256" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
