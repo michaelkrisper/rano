@@ -31,10 +31,10 @@ use text::{memchr, memmem, Text, Undo};
 /// Larger files stay uncoloured.
 const HLFILE: usize = 64 << 20;
 const GAP: usize = 65536;
-/// All of them are always shown. If the line is short, the last labels go first.
-const KEYS: [(&str, &str); 9] = [
-    (" ^S", " Speichern"), (" ^Q", " Beenden"), (" ^F", " Suchen"), (" ^Z", " Zurück"), (" ^Y", " Vor"),
-    (" ^A", " Alles"), (" ^X", " Ausschneiden"), (" ^C", " Kopieren"), (" ^V", " Einfügen"),
+/// All keys are always shown. If the line is short, the last labels go first.
+const KEYS: [(&str, &str); 8] = [
+    (" ^S", " Save"), (" ^Q", " Quit"), (" ^F", " Find"), (" ^Z", " Undo"), (" ^Y", " Redo"),
+    (" ^X", " Cut"), (" ^C", " Copy"), (" ^V", " Paste"),
 ];
 
 /// What the last edit was. Runs of the same kind share an undo step.
@@ -97,8 +97,8 @@ fn read_file(path: &Path) -> io::Result<Option<(Vec<u8>, Metadata)>> {
         f => f?,
     };
     let m = f.metadata()?;
-    if m.is_dir() { return Err(io::Error::other("ist ein Verzeichnis")) }
-    let big = || io::Error::other("Datei zu groß (max. 4 GB)");
+    if m.is_dir() { return Err(io::Error::other("is a directory")) }
+    let big = || io::Error::other("File too big (max. 4 GB)");
     if m.len() > text::MAX as u64 { return Err(big()) }
     let mut buf = Vec::with_capacity(GAP + m.len() as usize + 4096);
     buf.resize(GAP, 0);
@@ -142,9 +142,9 @@ impl Editor {
         };
         e.pick_language();
         e.guess_indent();
-        if binary { e.say("Binärdatei") }
+        if binary { e.say("Binary file") }
         else if let Some(n) = &e.name {
-            if e.disk.is_none() { e.say("Neue Datei") } else if !writable(n) { e.say("Schreibgeschützt") }
+            if e.disk.is_none() { e.say("New file") } else if !writable(n) { e.say("Read-only") }
         }
         Ok(e)
     }
@@ -217,9 +217,9 @@ impl Editor {
 
     fn save(&mut self) -> Res<bool> {
         if self.name.is_none() {
-            let Some(s) = self.ask_text("Speichern als: ")?.filter(|s| !s.is_empty()) else { return Ok(false) };
+            let Some(s) = self.ask_text("Save as: ")?.filter(|s| !s.is_empty()) else { return Ok(false) };
             let p = PathBuf::from(OsString::from_vec(s));
-            if p.exists() && !self.ask("Datei existiert schon. Überschreiben? (j/n)")?.unwrap_or(false) { return Ok(false) }
+            if p.exists() && !self.ask("File exists. Overwrite? (y/n)")?.unwrap_or(false) { return Ok(false) }
             self.name = Some(p);
             self.pick_language();
         }
@@ -227,9 +227,9 @@ impl Editor {
         let there = fs::metadata(&name).ok().zip(fs::canonicalize(&name).ok());
         if let (Some((m, _)), Some(d)) = (&there, &self.disk) {
             if (m.mtime(), m.mtime_nsec(), m.len()) != (d.mtime(), d.mtime_nsec(), d.len()) {
-                if !self.ask("Datei wurde inzwischen von außen geändert. Überschreiben? (j/n)")?.unwrap_or(false) { return Ok(false) }
+                if !self.ask("File was changed by another program. Overwrite? (y/n)")?.unwrap_or(false) { return Ok(false) }
             } else if !self.undo.modified() {
-                self.say("Keine Änderungen");
+                self.say("No changes");
                 return Ok(true);
             }
         }
@@ -245,7 +245,7 @@ impl Editor {
         };
         if let Err(e) = r {
             let e = e.to_string();
-            self.say(format!("Nicht gespeichert: {}", e.split(" (os error").next().unwrap_or(&e)));
+            self.say(format!("Not saved: {}", e.split(" (os error").next().unwrap_or(&e)));
             return Ok(false);
         }
         self.disk = fs::metadata(&name).ok();
@@ -253,7 +253,7 @@ impl Editor {
         self.last.0 = Kind::Other;
         let n = self.text.len();
         let tail = n > 0 && self.text.at(n - 1) == b'\n';
-        self.say(format!("Gespeichert, {} Zeilen", self.text.lines() - usize::from(tail)));
+        self.say(format!("Saved, {} lines", self.text.lines() - usize::from(tail)));
         Ok(true)
     }
 
@@ -307,7 +307,7 @@ impl Editor {
 
     fn fits(&mut self, n: usize) -> bool {
         let ok = self.text.len() + n <= text::MAX;
-        if !ok { self.say("Datei zu groß (max. 4 GB)") }
+        if !ok { self.say("File too big (max. 4 GB)") }
         ok
     }
 
@@ -330,7 +330,7 @@ impl Editor {
         let r = if undo { self.undo.undo(&mut self.text) } else { self.undo.redo(&mut self.text) };
         match r {
             Some(c) => { self.jump(c); self.last.0 = Kind::Other }
-            None => self.say(if undo { "Nichts mehr rückgängig zu machen" } else { "Nichts zu wiederholen" }),
+            None => self.say(if undo { "Nothing to undo" } else { "Nothing to redo" }),
         }
     }
 
@@ -465,7 +465,7 @@ impl Editor {
         if a == b { return }
         self.clip = self.text.slice(a, b).into_owned();
         if self.clip.len() > 32 << 20 {
-            self.say("Zu groß für die Zwischenablage, nur hier im Editor kopiert");
+            self.say("Too big for the clipboard, copied inside the editor only");
             self.osc = Osc::No;
         } else {
             let mut o = b"\x1b]52;c;".to_vec();
@@ -553,7 +553,7 @@ impl Editor {
     fn hit(&mut self, p: Option<usize>) -> bool {
         match p {
             Some(p) => { self.jump(p + self.query.len()); self.anchor = Some(p) }
-            None => self.say("Nicht gefunden"),
+            None => self.say("Not found"),
         }
         p.is_some()
     }
@@ -577,8 +577,8 @@ impl Editor {
                 there = self.hit(Some(a));
             }
         }
-        self.prompt = Some(Prompt { label: "Suchen: ", text: self.query.clone() });
-        self.say("^F Weiter  ↑ Zurück  Enter Fertig  Esc Abbrechen");
+        self.prompt = Some(Prompt { label: "Find: ", text: self.query.clone() });
+        self.say("^F Next  ↑ Previous  Enter Done  Esc Cancel");
         let mut fresh = true;
         loop {
             let k = self.key()?;
@@ -648,7 +648,7 @@ impl Editor {
         let r = loop {
             match self.key()?.key {
                 Key::Esc | Key::Ctrl(b'q' | b'c') => break None,
-                Key::Text(t) => match t[0] | 32 { b'j' | b'y' => break Some(true), b'n' => break Some(false), _ => {} },
+                Key::Text(t) => match t[0] | 32 { b'y' => break Some(true), b'n' => break Some(false), _ => {} },
                 _ => {}
             }
         };
@@ -829,10 +829,10 @@ impl Editor {
                 w += 3 + put_safe(row, self.msg.as_bytes(), width);
             }
         } else {
-            let mut name = self.name.as_ref().map_or(&b"[Neu]"[..], |n| n.as_os_str().as_bytes());
+            let mut name = self.name.as_ref().map_or(&b"[New]"[..], |n| n.as_os_str().as_bytes());
             if columns(name) > width / 3 { name = name.rsplit(|&c| c == b'/').next().unwrap_or(name) }
             let n = self.text.lines();
-            let right = |l: usize| format!("^G Zeile {l}/{n} ");
+            let right = |l: usize| format!("Line {l}/{n} ");
             row.push(b' ');
             x = 0;
             w = 1 + put_safe(row, name, width.saturating_sub(4));
@@ -908,7 +908,7 @@ impl Editor {
 
     fn leave(&mut self) -> Res<bool> {
         if !self.undo.modified() { return Ok(true) }
-        match self.ask("Änderungen speichern? (j)a  (n)ein  (Esc) zurück")? {
+        match self.ask("Save changes? (y)es  (n)o  (Esc) back")? {
             Some(true) => self.save(),
             Some(false) => Ok(true),
             None => Ok(false),
@@ -973,10 +973,6 @@ impl Editor {
                 b'v' => self.paste()?,
                 b'a' => { self.jump(self.text.len()); self.anchor = Some(0); self.follow = false }
                 b'f' => self.search()?,
-                b'g' => {
-                    let s = self.ask_text("Zeile: ")?.unwrap_or_default();
-                    if let Ok(l) = String::from_utf8_lossy(&s).trim().parse() { self.goto_line(l) }
-                }
                 _ => {}
             },
         }
@@ -992,7 +988,7 @@ impl Editor {
 }
 
 fn main() {
-    const USAGE: &str = "rano [+ZEILE] [DATEI | DATEI:ZEILE]";
+    const USAGE: &str = "rano [+LINE] [FILE | FILE:LINE]";
     let mut args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let mut line = None;
     if args.first().is_some_and(|a| a == "-h" || a == "--help") { return println!("{USAGE}") }
@@ -1012,7 +1008,7 @@ fn main() {
     unsafe { libc::setlocale(libc::LC_CTYPE, c"C.UTF-8".as_ptr()) }; // wcwidth, whatever LANG says
     let shown = name.as_ref().map(|n| n.display().to_string()).unwrap_or_default();
     let mut e = Editor::open(name).unwrap_or_else(|e| die(&shown, e));
-    let raw = term::Raw::new().unwrap_or_else(|e| die("Terminal", e));
+    let raw = term::Raw::new().unwrap_or_else(|e| die("stdin/stdout", e));
     let mut title = b"\x1b]2;".to_vec();
     put_safe(&mut title, Path::new(&shown).file_name().map_or(b"rano", |n| n.as_bytes()), 200);
     title.extend(b"\x1b\\");

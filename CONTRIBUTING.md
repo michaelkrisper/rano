@@ -1,5 +1,7 @@
 # Contributing
 
+rano is no longer developed; please turn to [cano](https://github.com/michaelkrisper/cano).
+
 ## Workflow
 
 1. Every change starts with an issue: a bug report or a feature request.
@@ -36,6 +38,4 @@ python3 tests/e2e.py ~/.local/bin/rano typing       # a single test of it
 ```
 
 - rano stays small: `libc` is the only crate, no configuration.
-- `tests/e2e.py` is a copy of the one in [cano](https://github.com/michaelkrisper/cano), which
-  behaves the same; a change in behaviour belongs in both.
-
+- `tests/e2e.py` is a copy of the one in cano.
