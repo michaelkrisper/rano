@@ -8,7 +8,7 @@ LOCALE = 'C'                    # the editor must handle UTF-8 regardless
 UP, DOWN, RIGHT, LEFT, HOME, END = '\x1b[A', '\x1b[B', '\x1b[C', '\x1b[D', '\x1b[H', '\x1b[F'
 SR, SL, SD, SEND = '\x1b[1;2C', '\x1b[1;2D', '\x1b[1;2B', '\x1b[1;2F'
 CR, CL, CHOME, CEND = '\x1b[1;5C', '\x1b[1;5D', '\x1b[1;5H', '\x1b[1;5F'
-DEL, F3, SF3, BTAB = '\x1b[3~', '\x1bOR', '\x1b[1;2R', '\x1b[Z'
+DEL, BTAB = '\x1b[3~', '\x1b[Z'
 def ctrl(c): return chr(ord(c) & 31)
 SAVE, QUIT, UNDO, REDO, COPY, CUT, PASTE, FIND, ALL, GOTO = map(ctrl, 'sqzycxvfag')
 BS, ESC = '\x7f', '\x1b'
@@ -187,9 +187,15 @@ def indenting():
 def searching():
     edit('eins Haus\nzwei haus\nHÄUSER\n', FIND, *'haus', '\r', 'X', want='eins X\nzwei haus\nHÄUSER\n')
     edit('eins Haus\nzwei haus\nHÄUSER\n', FIND, *'haus', DOWN, '\r', 'X', want='eins Haus\nzwei X\nHÄUSER\n')
-    edit('eins Haus\nzwei haus\nHÄUSER\n', FIND, *'Haus', '\r', F3, 'X', want='eins X\nzwei haus\nHÄUSER\n')
+    edit('eins Haus\nzwei haus\nHÄUSER\n', FIND, *'Haus', '\r', FIND, '\r', 'X', want='eins X\nzwei haus\nHÄUSER\n')
     edit('eins Haus\nzwei haus\nHÄUSER\n', FIND, *'häus', '\r', 'X', want='eins Haus\nzwei haus\nXER\n')
-    edit('a b a b a\n', FIND, 'a', '\r', F3, F3, SF3, 'X', want='a b X b a\n')
+    edit('a b a b a\n', FIND, 'a', FIND, FIND, UP, '\r', 'X', want='a b X b a\n')
+    edit('a b A b a\n', FIND, 'a', '\r', FIND, '\r', FIND, '\r', 'X', want='a b A b X\n')     # ^F on a hit: the next one
+    edit('a b a b a\n', FIND, 'a', '\r', FIND, 'b', '\r', 'X', want='a X a b a\n')
+    edit('a b a b a\n', FIND, 'a', '\r', FIND, FIND, ESC, 'X', want='X b a b a\n')
+    edit('ab ab ab\n', SR, SR, FIND, FIND, '\r', 'X', want='ab X ab\n')
+    edit('ab ab ab\n', SR, SR, FIND, '\r', 'X', want='X ab ab\n')
+    edit('b a a\n', FIND, 'a', '\r', CHOME, FIND, '\r', 'X', want='b X a\n')
     put('abc\nabd\n'); t = Term([F]); t.keys(FIND, 'zzz'); assert 'Nicht gefunden' in t.status(), t.status()
     t.keys(ESC); t.keys('X', SAVE, QUIT); eq(t.code(), 0); eq(get(), b'Xabc\nabd\n')
 @test
@@ -246,6 +252,13 @@ def display():
     t.keys(CHOME, SD); eq(t.selected(), '    a^A\ufffdb '); t.keys(QUIT); eq(t.code(), 0)
     t = Term([F], rows=2, cols=8); t.keys(DOWN, DOWN, END, 'x', UP, UP); t.resize(2, 1); t.resize(30, 200); assert 'wide' in t.text()[1]; t.keys(QUIT, 'n'); eq(t.code(), 0)
 @test
+def shortcuts():
+    put('a\n')
+    for cols in 60, 80, 100, 160:
+        t = Term([F], cols=cols); s = t.status(); eq([k for k in 'SQFZYAXCVG' if '^' + k not in s], [], s); assert '^S Speichern' in s or cols < 80, s
+        t.keys('\r'); assert '^S' in t.status() and t.status().endswith('^G Zeile 2/3'), t.status(); t.keys(QUIT, 'n'); eq(t.code(), 0)
+    eq([k for k in ('Beenden', 'Suchen', 'Zurück', 'Vor', 'Alles', 'Ausschneiden', 'Kopieren', 'Einfügen') if k not in s], [], s)
+@test
 def rescue():
     put('a\n'); t = Term([F]); t.keys('gerettet '); os.kill(t.pid, signal.SIGHUP); t.code()
     eq(get(f'{F}.{NAME}-save'), b'gerettet a\n'); eq(get(), b'a\n'); os.remove(f'{F}.{NAME}-save')
@@ -255,9 +268,9 @@ def small_updates():
     n = t.bytes; t.keys('a'); assert t.bytes - n < 600, t.bytes - n; t.keys(QUIT, 'n'); eq(t.code(), 0)
 @test
 def fuzz():
-    ks = [UP, DOWN, RIGHT, LEFT, HOME, END, SR, SL, SD, SEND, CR, CL, CHOME, CEND, DEL, F3, SF3, BTAB, UNDO, REDO, COPY, CUT, PASTE, ALL, BS, ESC,
+    ks = [UP, DOWN, RIGHT, LEFT, HOME, END, SR, SL, SD, SEND, CR, CL, CHOME, CEND, DEL, BTAB, UNDO, REDO, COPY, CUT, PASTE, ALL, BS, ESC,
           '\r', '\r', '\t', '\x08', '\x1b[5~', '\x1b[6~', '\x1b[5;2~', '\x1b[1;2A', 'a', 'b ', '"', "'", '/*', '*/', 'ä', '漢', '👍🏽', '👨‍👩‍👧', '#', '(', 'int x = 1;',
-          FIND + 'a\r', FIND + 'zz' + ESC, GOTO + '3\r', '\x1b[<65;5;5M', '\x1b[<64;5;5M', '\x1b[200~x\r\n  y\x1b[201~', SAVE, '\x1b[1;3A', '\x1b[99;99;99z', '\x1bOq']
+          FIND + 'a\r', FIND + FIND + '\r', FIND + 'zz' + ESC, GOTO + '3\r', '\x1b[<65;5;5M', '\x1b[<64;5;5M', '\x1b[200~x\r\n  y\x1b[201~', SAVE, '\x1b[1;3A', '\x1b[99;99;99z', '\x1bOq']
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     for seed, ext in enumerate(['.c', '.py', '.rs', '.sh', '.md', '.html', '.yml', '.js', '.txt', '.toml', '.css', '.mk']):
         if os.environ.get('SEED', str(seed)) != str(seed): continue

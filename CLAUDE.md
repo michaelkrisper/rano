@@ -24,8 +24,8 @@ python3 tests/e2e.py ~/.local/bin/rano [test]       # pty tests (~1.5 min, mostl
 
 - Keep it small: no replace, multiple files, line wrapping or configuration. `libc` stays the only
   crate.
-- UI strings are German, code, comments and docs English. The code is not formatted with rustfmt;
-  don't run `cargo fmt`.
+- UI strings are German, code, comments and docs English. `rustfmt.toml` turns
+  rustfmt off, the code keeps the compact style of cano.
 - A change in behaviour also goes to cano, together with the same `tests/e2e.py`.
 
 ## Workflow
