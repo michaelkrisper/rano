@@ -10,7 +10,7 @@ SR, SL, SD, SEND = '\x1b[1;2C', '\x1b[1;2D', '\x1b[1;2B', '\x1b[1;2F'
 CR, CL, CHOME, CEND = '\x1b[1;5C', '\x1b[1;5D', '\x1b[1;5H', '\x1b[1;5F'
 DEL, BTAB = '\x1b[3~', '\x1b[Z'
 def ctrl(c): return chr(ord(c) & 31)
-SAVE, QUIT, UNDO, REDO, COPY, CUT, PASTE, FIND, ALL, GOTO = map(ctrl, 'sqzycxvfag')
+SAVE, QUIT, UNDO, REDO, COPY, CUT, PASTE, FIND, ALL = map(ctrl, 'sqzycxvfa')
 BS, ESC = '\x7f', '\x1b'
 
 def w(c):
@@ -29,7 +29,7 @@ class Term:
             os.execv(BIN, [BIN] + args)
         fcntl.ioctl(s.fd, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
         s.wait(lambda: '\x00ready' in s.flags(), 5)
-    def flags(s): return '\x00ready' if any('Zeile' in l or ':' in l for l in s.text()[-1:]) else ''
+    def flags(s): return '\x00ready' if any('Line' in l or ':' in l for l in s.text()[-1:]) else ''
     def text(s): return [''.join(c for c in r if c is not None).rstrip() for r in s.scr]
     def status(s): return s.text()[-1]
     def pump(s, t=.05):
@@ -196,12 +196,11 @@ def searching():
     edit('ab ab ab\n', SR, SR, FIND, FIND, '\r', 'X', want='ab X ab\n')
     edit('ab ab ab\n', SR, SR, FIND, '\r', 'X', want='X ab ab\n')
     edit('b a a\n', FIND, 'a', '\r', CHOME, FIND, '\r', 'X', want='b X a\n')
-    put('abc\nabd\n'); t = Term([F]); t.keys(FIND, 'zzz'); assert 'Nicht gefunden' in t.status(), t.status()
+    put('abc\nabd\n'); t = Term([F]); t.keys(FIND, 'zzz'); assert 'Not found' in t.status(), t.status()
     t.keys(ESC); t.keys('X', SAVE, QUIT); eq(t.code(), 0); eq(get(), b'Xabc\nabd\n')
 @test
-def goto():
+def start_line():
     many = ''.join(f'{i}\n' for i in range(1, 501))
-    t = edit(many, GOTO, '250', '\r', 'X'); assert b'\nX250\n' in get()
     for arg in (['+77', F], [F + ':77']):
         put(many); t = Term(arg); t.keys('X', SAVE, QUIT); eq(t.code(), 0); assert b'\nX77\n' in get()
 @test
@@ -215,7 +214,7 @@ def bytes_survive():
 @test
 def new_files():
     p = os.path.join(D, 'neu.txt')
-    t = Term([p]); assert 'Neue Datei' in t.status(); t.keys('hallo', SAVE, QUIT); eq(t.code(), 0); eq(get(p), b'hallo\n')
+    t = Term([p]); assert 'New file' in t.status(); t.keys('hallo', SAVE, QUIT); eq(t.code(), 0); eq(get(p), b'hallo\n')
     t = Term([]); t.keys('x', SAVE, *os.path.join(D, 'n2'), '\r', QUIT); eq(t.code(), 0); eq(get(os.path.join(D, 'n2')), b'x\n')
 @test
 def file_attributes():
@@ -224,18 +223,18 @@ def file_attributes():
     t = Term([l]); t.keys('x', SAVE, QUIT); eq(t.code(), 0)
     assert os.path.islink(l); eq(get(p), b'xa\n'); eq(os.stat(p).st_mode & 0o777, 0o750)
     h = os.path.join(D, 'hart'); os.link(p, h); t = Term([h]); t.keys('y', SAVE, QUIT); eq(t.code(), 0); eq(get(p), b'yxa\n')
-    os.chmod(p, 0o440); t = Term([p]); assert 'Schreibgeschützt' in t.status(); t.keys('z', SAVE)
-    assert 'Nicht gespeichert' in t.status(), t.status(); t.keys(QUIT, 'n'); eq(t.code(), 0); eq(get(p), b'yxa\n')
+    os.chmod(p, 0o440); t = Term([p]); assert 'Read-only' in t.status(); t.keys('z', SAVE)
+    assert 'Not saved' in t.status(), t.status(); t.keys(QUIT, 'n'); eq(t.code(), 0); eq(get(p), b'yxa\n')
     left = [x for x in os.listdir(D) if x.startswith('.')]; eq(left, [], 'temp files')
 @test
 def outside_change():
-    put('a\n'); t = Term([F]); t.keys('x'); put('anders\n'); t.keys(SAVE); assert 'außen' in t.status(), t.status()
-    t.keys('n'); eq(get(), b'anders\n'); t.keys(SAVE, 'j'); eq(get(), b'xa\n'); t.keys(QUIT); eq(t.code(), 0)
+    put('a\n'); t = Term([F]); t.keys('x'); put('anders\n'); t.keys(SAVE); assert 'another program' in t.status(), t.status()
+    t.keys('n'); eq(get(), b'anders\n'); t.keys(SAVE, 'y'); eq(get(), b'xa\n'); t.keys(QUIT); eq(t.code(), 0)
 @test
 def quitting():
     edit('a\n', 'x', end=(QUIT, 'n'), want='a\n')
-    edit('a\n', 'x', end=(QUIT, 'j'), want='xa\n')
-    edit('a\n', 'x', QUIT, ESC, 'y', end=(QUIT, 'j'), want='xya\n')
+    edit('a\n', 'x', end=(QUIT, 'y'), want='xa\n')
+    edit('a\n', 'x', QUIT, ESC, 'y', end=(QUIT, 'y'), want='xya\n')
 @test
 def mouse():
     m = lambda b, x, y, u='M': f'\x1b[<{b};{x};{y}{u}'
@@ -255,9 +254,9 @@ def display():
 def shortcuts():
     put('a\n')
     for cols in 60, 80, 100, 160:
-        t = Term([F], cols=cols); s = t.status(); eq([k for k in 'SQFZYAXCVG' if '^' + k not in s], [], s); assert '^S Speichern' in s or cols < 80, s
-        t.keys('\r'); assert '^S' in t.status() and t.status().endswith('^G Zeile 2/3'), t.status(); t.keys(QUIT, 'n'); eq(t.code(), 0)
-    eq([k for k in ('Beenden', 'Suchen', 'Zurück', 'Vor', 'Alles', 'Ausschneiden', 'Kopieren', 'Einfügen') if k not in s], [], s)
+        t = Term([F], cols=cols); s = t.status(); eq([k for k in 'SQFZYXCV' if '^' + k not in s], [], s); assert '^S Save' in s or cols < 80, s
+        t.keys('\r'); assert '^S' in t.status() and t.status().endswith(' Line 2/3'), t.status(); t.keys(QUIT, 'n'); eq(t.code(), 0)
+    eq([k for k in ('Quit', 'Find', 'Undo', 'Redo', 'Cut', 'Copy', 'Paste') if k not in s], [], s)
 @test
 def rescue():
     put('a\n'); t = Term([F]); t.keys('gerettet '); os.kill(t.pid, signal.SIGHUP); t.code()
@@ -270,7 +269,7 @@ def small_updates():
 def fuzz():
     ks = [UP, DOWN, RIGHT, LEFT, HOME, END, SR, SL, SD, SEND, CR, CL, CHOME, CEND, DEL, BTAB, UNDO, REDO, COPY, CUT, PASTE, ALL, BS, ESC,
           '\r', '\r', '\t', '\x08', '\x1b[5~', '\x1b[6~', '\x1b[5;2~', '\x1b[1;2A', 'a', 'b ', '"', "'", '/*', '*/', 'ä', '漢', '👍🏽', '👨‍👩‍👧', '#', '(', 'int x = 1;',
-          FIND + 'a\r', FIND + FIND + '\r', FIND + 'zz' + ESC, GOTO + '3\r', '\x1b[<65;5;5M', '\x1b[<64;5;5M', '\x1b[200~x\r\n  y\x1b[201~', SAVE, '\x1b[1;3A', '\x1b[99;99;99z', '\x1bOq']
+          FIND + 'a\r', FIND + FIND + '\r', FIND + 'zz' + ESC, '\x1b[<65;5;5M', '\x1b[<64;5;5M', '\x1b[200~x\r\n  y\x1b[201~', SAVE, '\x1b[1;3A', '\x1b[99;99;99z', '\x1bOq']
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     for seed, ext in enumerate(['.c', '.py', '.rs', '.sh', '.md', '.html', '.yml', '.js', '.txt', '.toml', '.css', '.mk']):
         if os.environ.get('SEED', str(seed)) != str(seed): continue

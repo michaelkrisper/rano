@@ -1,6 +1,7 @@
 # rano
 
-Small console editor in Rust, Linux only. Twin of cano (C), same behaviour. Users download static
+Small console editor in Rust, Linux only. Twin of cano (C). No longer developed since
+December 2026: changes go to cano only, nothing is ported back. Users download static
 release binaries or use `cargo install`.
 
 ## Commands
@@ -24,9 +25,8 @@ python3 tests/e2e.py ~/.local/bin/rano [test]       # pty tests (~1.5 min, mostl
 
 - Keep it small: no replace, multiple files, line wrapping or configuration. `libc` stays the only
   crate.
-- UI strings are German, code, comments and docs English. `rustfmt.toml` turns
+- Everything is in English, UI included. `rustfmt.toml` turns
   rustfmt off, the code keeps the compact style of cano.
-- A change in behaviour also goes to cano, together with the same `tests/e2e.py`.
 
 ## Workflow
 

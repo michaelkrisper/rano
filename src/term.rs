@@ -22,7 +22,7 @@ impl Raw {
     pub fn new() -> io::Result<Raw> {
         unsafe {
             let mut t: libc::termios = mem::zeroed();
-            if libc::isatty(1) == 0 || libc::tcgetattr(0, &mut t) != 0 { return Err(io::Error::other("braucht ein Terminal")) }
+            if libc::isatty(1) == 0 || libc::tcgetattr(0, &mut t) != 0 { return Err(io::Error::other("not a terminal")) }
             let mut sa: libc::sigaction = mem::zeroed();
             sa.sa_sigaction = on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
             for s in [libc::SIGWINCH, libc::SIGTERM, libc::SIGHUP] { libc::sigaction(s, &sa, ptr::null_mut()); }

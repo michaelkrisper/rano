@@ -5,8 +5,10 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A small, fast console editor with the keys everybody knows, written in Rust. The twin of
-[cano](https://github.com/michaelkrisper/cano) (C): same keys, same behaviour, same tests.
-The only dependency is the `libc` crate.
+[cano](https://github.com/michaelkrisper/cano) (C). The only dependency is the `libc` crate.
+
+**rano is no longer developed.** It works and behaves like cano as of December 2026; new
+features and fixes go into [cano](https://github.com/michaelkrisper/cano).
 
 ![rano editing a C file](docs/screenshot.png)
 
@@ -36,7 +38,7 @@ rano +120 file      # or file:120
 | ^C ^X ^V | clipboard of the desktop; without a selection the whole line |
 | ^Z ^Y | undo, redo |
 | ^F | search, again for the next hit, arrow up for the previous one; a capital letter makes it case-sensitive |
-| ^G ^A | go to line, select all |
+| ^A | select all |
 | Tab, Shift+Tab | indent, unindent (selected lines) |
 | Shift+arrows, mouse | select |
 
@@ -49,7 +51,6 @@ rano +120 file      # or file:120
   are written in place. A file changed by someone else meanwhile is not overwritten
   without asking.
 - If the terminal disappears, unsaved text ends up in `<file>.rano-save`.
-- The interface is in German.
 - Left out on purpose: replace, several files, line wrapping, configuration.
 
 ## Speed
