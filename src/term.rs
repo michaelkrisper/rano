@@ -60,7 +60,7 @@ pub fn size() -> (usize, usize) {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Key {
     None, Text(Vec<u8>), Paste(Vec<u8>), Mouse { b: u32, x: usize, y: usize, up: bool }, Ctrl(u8), Alt,
-    Esc, Enter, Tab, BackTab, Backspace, Up, Down, Left, Right, Home, End, PageUp, PageDown, Delete, F1, F3,
+    Esc, Enter, Tab, BackTab, Backspace, Up, Down, Left, Right, Home, End, PageUp, PageDown, Delete,
 }
 
 #[derive(Clone, Debug)]
@@ -148,7 +148,7 @@ impl Input {
             b'O' => {
                 let k = match p.get(2)? {
                     b'A' => Key::Up, b'B' => Key::Down, b'C' => Key::Right, b'D' => Key::Left,
-                    b'H' => Key::Home, b'F' => Key::End, b'P' => Key::F1, b'R' => Key::F3, _ => Key::None,
+                    b'H' => Key::Home, b'F' => Key::End, _ => Key::None,
                 };
                 self.take(3, k)
             }
@@ -169,9 +169,9 @@ impl Input {
     fn csi(&mut self) -> Option<Press> {
         let p = &self.buf[self.pos..];
         if *p.get(2)? == b'[' {
-            // Linux console: F1 = ESC [ [ A
-            let k = match p.get(3)? { b'A' => Key::F1, b'C' => Key::F3, _ => Key::None };
-            return self.take(4, k);
+            // function keys of the Linux console, ESC [ [ A
+            p.get(3)?;
+            return self.take(4, Key::None);
         }
         let end = 2 + p[2..].iter().position(|c| (0x40..=0x7e).contains(c))?;
         let mut v = [0u32; 4];
@@ -194,7 +194,6 @@ impl Input {
             (b'A', _) => Key::Up, (b'B', _) => Key::Down, (b'C', _) => Key::Right, (b'D', _) => Key::Left,
             (b'H', _) | (b'~', 1 | 7) => Key::Home, (b'F', _) | (b'~', 4 | 8) => Key::End,
             (b'Z', _) => Key::BackTab, (b'~', 3) => Key::Delete, (b'~', 5) => Key::PageUp, (b'~', 6) => Key::PageDown,
-            (b'P', _) | (b'~', 11) => Key::F1, (b'R', _) | (b'~', 13) => Key::F3,
             _ => Key::None,
         };
         let m = if matches!(key, Key::Mouse { .. } | Key::BackTab) { 0 } else { v[1].saturating_sub(1) };

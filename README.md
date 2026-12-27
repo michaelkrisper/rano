@@ -35,11 +35,10 @@ rano +120 file      # or file:120
 | ^S ^Q | save, quit |
 | ^C ^X ^V | clipboard of the desktop; without a selection the whole line |
 | ^Z ^Y | undo, redo |
-| ^F, F3, Shift+F3 | search, next, previous; a capital letter makes it case-sensitive |
+| ^F | search, again for the next hit, arrow up for the previous one; a capital letter makes it case-sensitive |
 | ^G ^A | go to line, select all |
 | Tab, Shift+Tab | indent, unindent (selected lines) |
 | Shift+arrows, mouse | select |
-| F1 | more keys |
 
 - Highlights C/C++, Rust, Python, JavaScript/TypeScript, Java, Kotlin, C#, Swift, Go, shell,
   Lua, SQL, HTML/XML, CSS, JSON, YAML, TOML/INI, Markdown, Makefiles, diffs and commit messages.

@@ -31,7 +31,11 @@ use text::{memchr, memmem, Text, Undo};
 /// Larger files stay uncoloured.
 const HLFILE: usize = 64 << 20;
 const GAP: usize = 65536;
-const HINT: &str = "^S Speichern  ^Q Beenden  ^F Suchen  ^Z Zurück  F1 Mehr";
+/// All of them are always shown. If the line is short, the last labels go first.
+const KEYS: [(&str, &str); 9] = [
+    (" ^S", " Speichern"), (" ^Q", " Beenden"), (" ^F", " Suchen"), (" ^Z", " Zurück"), (" ^Y", " Vor"),
+    (" ^A", " Alles"), (" ^X", " Ausschneiden"), (" ^C", " Kopieren"), (" ^V", " Einfügen"),
+];
 
 /// What the last edit was. Runs of the same kind share an undo step.
 #[derive(Clone, Copy, PartialEq)]
@@ -564,25 +568,29 @@ impl Editor {
         let before = (self.cur, self.anchor);
         let sel = self.selection();
         let start = sel.map_or(self.cur, |s| s.0);
-        if let Some((a, b)) = sel.filter(|(a, b)| b - a < 200) {
-            let s = self.text.slice(a, b);
-            if memchr(b'\n', &s).is_none() { self.query = s.into_owned() }
+        let mut there = false; // the selection is a hit
+        if let Some((a, b)) = sel {
+            if b - a == self.query.len() && find_next(self.text.all(), &self.query, a) == Some(a) {
+                there = self.search_on(false, b); // ^F on a hit: the next one
+            } else if b - a < 200 && memchr(b'\n', &self.text.slice(a, b)).is_none() {
+                self.query = self.text.slice(a, b).into_owned();
+                there = self.hit(Some(a));
+            }
         }
         self.prompt = Some(Prompt { label: "Suchen: ", text: self.query.clone() });
-        self.say("Enter fertig  Pfeile weiter/zurück  Esc abbrechen");
+        self.say("^F Weiter  ↑ Zurück  Enter Fertig  Esc Abbrechen");
         let mut fresh = true;
         loop {
             let k = self.key()?;
             self.msg.clear();
             match k.key {
                 Key::Enter => {
-                    if fresh { self.search_on(false, start); }
+                    if fresh && !there { self.search_on(false, start); }
                     break;
                 }
                 Key::Esc | Key::Ctrl(b'q' | b'c') => { (self.cur, self.anchor) = before; break }
-                Key::Down | Key::Ctrl(b'f') => { self.search_on(false, if fresh { start } else { self.cur }); }
-                Key::F3 if !k.shift => { self.search_on(false, if fresh { start } else { self.cur }); }
-                Key::Up | Key::F3 => { self.search_on(true, self.anchor.unwrap_or(self.cur)); }
+                Key::Down | Key::Ctrl(b'f') => { self.search_on(false, if fresh && !there { start } else { self.cur }); }
+                Key::Up => { self.search_on(true, self.anchor.unwrap_or(self.cur)); }
                 key => {
                     let Some(p) = &mut self.prompt else { break };
                     if fresh && matches!(key, Key::Text(_) | Key::Paste(_) | Key::Backspace) { p.text.clear() }
@@ -724,7 +732,7 @@ impl Editor {
         self.screen.drawn = sel.is_none().then_some((top, left, gutter));
         self.screen.cur_line = cl;
         self.text.dirty = (usize::MAX, 0);
-        let prompt_x = self.draw_status(cl, cc, &mut row);
+        let prompt_x = self.draw_status(cl, &mut row);
         self.screen.flush(rows, &mut row, &mut out);
         let _ = if self.prompt.is_some() {
             write!(out, "\x1b[0m\x1b[{};{}H\x1b[?25h", rows + 1, prompt_x)
@@ -806,7 +814,7 @@ impl Editor {
     }
 
     /// Returns the cursor column of the prompt.
-    fn draw_status(&self, cl: usize, cc: usize, row: &mut Vec<u8>) -> usize {
+    fn draw_status(&self, cl: usize, row: &mut Vec<u8>) -> usize {
         let width = self.screen.cols;
         let (mut w, x);
         row.extend(b"\x1b[0;7m");
@@ -823,16 +831,29 @@ impl Editor {
         } else {
             let mut name = self.name.as_ref().map_or(&b"[Neu]"[..], |n| n.as_os_str().as_bytes());
             if columns(name) > width / 3 { name = name.rsplit(|&c| c == b'/').next().unwrap_or(name) }
-            let mid = if self.msg.is_empty() { HINT } else { &self.msg };
-            let right = format!("Zeile {}/{}  Spalte {} ", cl + 1, self.text.lines(), cc + 1);
+            let n = self.text.lines();
+            let right = |l: usize| format!("^G Zeile {l}/{n} ");
             row.push(b' ');
             x = 0;
             w = 1 + put_safe(row, name, width.saturating_sub(4));
+            let room = width.saturating_sub(w + right(n).len() + 3); // widest, so that the labels stay put
             if self.undo.modified() { row.extend(b" *"); w += 2 }
-            if !self.msg.is_empty() || w + columns(mid.as_bytes()) + right.len() + 6 <= width {
+            let mut need = 2 + 3 * KEYS.len();
+            if !self.msg.is_empty() {
                 row.extend(b"   ");
-                w += 3 + put_safe(row, mid.as_bytes(), width.saturating_sub(w + 3));
+                w += 3 + put_safe(row, self.msg.as_bytes(), width.saturating_sub(w + 3));
+            } else if need <= room {
+                let mut labels = true;
+                row.extend(b"  ");
+                for (key, label) in KEYS {
+                    let l = label.chars().count();
+                    row.extend(key.bytes());
+                    labels &= need + l <= room;
+                    if labels { row.extend(label.bytes()); need += l }
+                }
+                w += need;
             }
+            let right = right(cl + 1);
             if w + right.len() < width {
                 row.resize(row.len() + width - right.len() - w, b' ');
                 row.extend(right.bytes());
@@ -941,9 +962,6 @@ impl Editor {
             Key::Enter => self.newline(),
             Key::Tab => self.tab(),
             Key::BackTab => self.shift_lines(true),
-            Key::F1 => self.say("^A Alles  ^C/^X/^V ohne Auswahl: Zeile  ^Y Wiederholen  ^G Zeile  F3 Weitersuchen  Tab/Shift+Tab Einrücken"),
-            Key::F3 if self.query.is_empty() => self.search()?,
-            Key::F3 => { self.search_on(shift, if shift { self.selection().map_or(self.cur, |s| s.0) } else { self.cur }); }
             Key::Ctrl(c) => match c {
                 b'h' => self.rub(self.word_left(self.cur), self.cur, Kind::Back),
                 b's' => { self.save()?; }
